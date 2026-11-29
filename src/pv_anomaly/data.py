@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -272,6 +273,9 @@ class Tiles(Dataset):
         tiles: One (record index, y, x) entry per tile.
         defect: Indices of tiles holding at least one defect pixel. The training
             sampler uses these to balance batches.
+        regions: Defect regions for copy-paste, one (image number, top, left,
+            region mask, class) entry per connected region. Empty unless this
+            is a training set with `cfg.copy_paste` on.
     """
 
     def __init__(self, records: list[Record], cfg, train: bool) -> None:
@@ -292,8 +296,14 @@ class Tiles(Dataset):
         # it: (image number, top, left).
         self.tiles: list[tuple[int, int, int]] = []
         self.defect: list[int] = []
+        self.regions: list[tuple[int, int, int, np.ndarray, int]] = []
         for i, record in enumerate(records):
             mask = self.mask(record)
+            for label in cfg.copy_paste_classes if train and cfg.copy_paste else ():
+                n, labels, stats, _ = cv2.connectedComponentsWithStats((mask == label).astype(np.uint8))
+                for k in range(1, n):
+                    left, top, w, h = stats[k, :4]
+                    self.regions.append((i, top, left, labels[top : top + h, left : left + w] == k, label))
             for y, x in tile_positions(*mask.shape[:2], cfg.tile, cfg.stride):
                 tile = crop(mask, y, x, cfg.tile)
                 if defect_pixels(tile, cfg.defect_classes).any():
@@ -393,14 +403,44 @@ class Tiles(Dataset):
         record_idx, y, x = self.tiles[i]
         record = self.records[record_idx]
         tile = self.cfg.tile
-        out = self.transform(
-            image=crop(self.image(record), y, x, tile),
-            mask=crop(self.mask(record), y, x, tile),
-        )
+        image = crop(self.image(record), y, x, tile)
+        mask = crop(self.mask(record), y, x, tile)
+        if self.regions and random.random() < self.cfg.copy_paste:
+            image, mask = self.paste(image, mask)
+        out = self.transform(image=image, mask=mask)
         return (
             torch.from_numpy(out["image"].transpose(2, 0, 1).copy()).float(),
             torch.from_numpy(out["mask"].copy()).long(),
         )
+
+    def paste(self, image: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Paste one random defect region into a tile, pixels and label together.
+
+        Only the region's own pixels are copied, so the surrounding cell is
+        kept. A region larger than the tile is cut to a tile-sized window
+        first. Runs before augmentation, so the pasted region is flipped and
+        rotated with the rest of the tile.
+
+        Args:
+            image: The tile, (tile, tile, 3).
+            mask: Its class indices, (tile, tile).
+
+        Returns:
+            New copies of the image and mask with the region pasted in.
+        """
+        record_idx, top, left, region, label = random.choice(self.regions)
+        tile = self.cfg.tile
+        h, w = min(region.shape[0], tile), min(region.shape[1], tile)
+        dy = random.randint(0, region.shape[0] - h)
+        dx = random.randint(0, region.shape[1] - w)
+        region = region[dy : dy + h, dx : dx + w]
+        source = self.image(self.records[record_idx])
+        source = source[top + dy : top + dy + h, left + dx : left + dx + w]
+        y, x = random.randint(0, tile - h), random.randint(0, tile - w)
+        image, mask = image.copy(), mask.copy()
+        image[y : y + h, x : x + w][region] = source[region]
+        mask[y : y + h, x : x + w][region] = label
+        return image, mask
 
     def class_pixels(self) -> np.ndarray:
         """Count pixels per class, for the loss weights.
