@@ -7,10 +7,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import segmentation_models_pytorch as smp
 import torch
 
 from pv_anomaly.data import augmentations, crop, stitch, tile_positions
+from pv_anomaly.model import build_model
 from pv_anomaly.train import resolve_device
 
 
@@ -26,12 +26,8 @@ def load_model(checkpoint: Path, device) -> tuple[torch.nn.Module, dict]:
     """
     state = torch.load(checkpoint, map_location=device, weights_only=False)
     cfg = state["config"]
-    model = smp.create_model(
-        cfg["arch"],
-        encoder_name=cfg["encoder"],
-        encoder_weights=None,
-        in_channels=3,
-        classes=cfg["num_classes"],
+    model = build_model(
+        cfg["arch"], cfg["encoder"], None, cfg["num_classes"], cfg.get("detail", 0)
     )
     # Weight decay leaves ~24M weights as denormal floats. Harmless on a GPU,
     # but on a CPU they make one tile take ~40s instead of ~0.3s, so zero them.

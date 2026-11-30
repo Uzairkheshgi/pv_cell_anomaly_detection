@@ -55,6 +55,9 @@ class Config:
     arch: str = "unet"
     encoder: str = "resnet34"
     encoder_weights: str | None = "imagenet"
+    # Width of a full-resolution branch joined to the U-Net decoder output,
+    # for 1-2 px structures. 0 is off.
+    detail: int = 0
     # Defect cut-off for 2-class runs, picked on val. 0.5 is the same as argmax.
     threshold: float = 0.5
 

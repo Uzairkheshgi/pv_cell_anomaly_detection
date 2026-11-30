@@ -5,6 +5,7 @@ import torch
 from pv_anomaly.config import Config
 from pv_anomaly.losses import CEDiceLoss, median_frequency_weights
 from pv_anomaly.metrics import evaluate, json_safe, report, size_recall
+from pv_anomaly.model import build_model
 
 # --- config ---------------------------------------------------------------
 
@@ -179,3 +180,14 @@ def test_json_safe_removes_nan_and_inf():
     text = json.dumps(json_safe(metrics))
     assert "NaN" not in text and "Infinity" not in text
     assert json.loads(text)["iou"][2] is None
+
+
+# --- model ----------------------------------------------------------------
+
+
+def test_detail_branch_keeps_output_shape_and_is_trained():
+    model = build_model("unet", "resnet18", None, 5, detail=8)
+    out = model(torch.randn(2, 3, 64, 64))
+    assert out.shape == (2, 5, 64, 64)
+    out.sum().backward()
+    assert all(p.grad is not None for p in model.detail.parameters())
