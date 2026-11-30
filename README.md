@@ -121,10 +121,17 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_short.yaml` | baseline cut to 15 epochs (training-budget control) |
 | `benchmark_el_160.yaml` | resized to 160 × 160, epoch-based patience (stops too early) |
 | `benchmark_el_160_long.yaml` | resized to 160 × 160, patience matched in steps |
+| `benchmark_el_resnet50.yaml` | baseline with a ResNet-50 encoder |
+| `benchmark_el_effnet_b4.yaml` | baseline with an EfficientNet-B4 encoder |
+| `benchmark_el_convnext_t.yaml` | baseline with a ConvNeXt-Tiny encoder |
+| `benchmark_el_copy_paste.yaml` | baseline with copy-paste of rings, splice and star regions |
+| `benchmark_el_effnet_b4_copy_paste.yaml` | EfficientNet-B4 with copy-paste of rings, splice and star regions |
+| `benchmark_el_effnet_b4_cp_cldice.yaml` | EfficientNet-B4 + copy-paste + clDice added on crack |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
 | `benchmark_el_cldice_add.yaml` | baseline + 0.2 × clDice on crack, added on top of Dice |
+| `benchmark_el_cldice_add_long.yaml` | the clDice run above, up to 250 epochs |
 | `cpu_smoke.yaml` | 2 epochs on 60 images, for a quick check |
 
 The class-balanced, inverse-frequency and recall-loss schemes are on the
