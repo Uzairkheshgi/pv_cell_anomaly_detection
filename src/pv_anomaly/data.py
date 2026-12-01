@@ -419,14 +419,17 @@ class Tiles(Dataset):
         Only the region's own pixels are copied, so the surrounding cell is
         kept. A region larger than the tile is cut to a tile-sized window
         first. Runs before augmentation, so the pasted region is flipped and
-        rotated with the rest of the tile.
+        rotated with the rest of the tile. With `cfg.copy_paste_onto` set, the
+        region goes only where at least 90% of it lands on that class, so it
+        stays on the cell surface instead of covering busbars or padding.
 
         Args:
             image: The tile, (tile, tile, 3).
             mask: Its class indices, (tile, tile).
 
         Returns:
-            New copies of the image and mask with the region pasted in.
+            New copies of the image and mask with the region pasted in, or the
+            inputs unchanged if 10 tries find no place for it.
         """
         record_idx, top, left, region, label = random.choice(self.regions)
         tile = self.cfg.tile
@@ -436,7 +439,14 @@ class Tiles(Dataset):
         region = region[dy : dy + h, dx : dx + w]
         source = self.image(self.records[record_idx])
         source = source[top + dy : top + dy + h, left + dx : left + dx + w]
-        y, x = random.randint(0, tile - h), random.randint(0, tile - w)
+        onto = self.cfg.copy_paste_onto
+        for _ in range(10):
+            y, x = random.randint(0, tile - h), random.randint(0, tile - w)
+            under = mask[y : y + h, x : x + w][region]
+            if onto is None or (under == onto).sum() >= 0.9 * region.sum():
+                break
+        else:
+            return image, mask
         image, mask = image.copy(), mask.copy()
         image[y : y + h, x : x + w][region] = source[region]
         mask[y : y + h, x : x + w][region] = label

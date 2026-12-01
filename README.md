@@ -134,6 +134,7 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_copy_paste.yaml` | baseline with copy-paste of rings, splice and star regions |
 | `benchmark_el_effnet_b4_copy_paste.yaml` | EfficientNet-B4 with copy-paste of rings, splice and star regions |
 | `benchmark_el_effnet_b4_cp_cldice.yaml` | EfficientNet-B4 + copy-paste + clDice added on crack |
+| `benchmark_el_effnet_b4_lcp_cldice.yaml` | the above, pasting only onto the cell surface |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
@@ -172,6 +173,7 @@ Each run writes to `runs/<name>_<split>/`:
 | `cldice_add` | false | true adds clDice on top of Dice; false splits the Dice share with it |
 | `copy_paste` | 0 | chance per training tile of pasting one defect region; 0 is off |
 | `copy_paste_classes` | `[]` | classes whose regions are pasted, e.g. `[12, 16, 28]` for rings, splice, star |
+| `copy_paste_onto` | none | class a pasted region must land on (90% of it), e.g. `0` for the cell surface; none pastes anywhere |
 | `defect_frac` | 0.5 | share of each batch taken from tiles that contain a defect |
 | `threshold` | 0.5 | defect cut-off for 2-class runs; choose it on val, never on test |
 | `train_seed` | none | seeds weights, sampling and augmentation; same seed repeats a run exactly |

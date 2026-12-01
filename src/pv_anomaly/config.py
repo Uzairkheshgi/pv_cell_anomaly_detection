@@ -84,6 +84,9 @@ class Config:
     # cut from a training image, at a random place in the tile. 0 is off.
     copy_paste: float = 0.0
     copy_paste_classes: tuple[int, ...] = ()
+    # Class a pasted region must land on, e.g. 0 for the cell surface. None
+    # pastes anywhere.
+    copy_paste_onto: int | None = None
 
     @classmethod
     def load(cls, path: str | Path) -> Config:
