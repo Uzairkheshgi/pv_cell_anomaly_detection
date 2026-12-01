@@ -13,13 +13,19 @@ The reference model is a hybrid CNN–Transformer
 ([*Scientific Reports*, 2026](https://doi.org/10.1038/s41598-026-57859-7));
 its values are its per-class F1 converted to IoU.
 
-| | U-Net + ResNet-34 (4 runs) | DeepLabv3+ (1 run) | reference model (1 run) |
-|---|---|---|---|
-| mean IoU, 23 classes | **57.61 ± 0.47** | 58.29 | 53.55 |
-| defect mean IoU, 12 classes | 38.32 ± 1.18 | 40.21 | 37.98 |
-| pixel-weighted IoU | 91.26 ± 0.17 | 90.99 | 91.20 |
+| | runs | mean IoU, 23 classes | defect mean IoU, 12 classes | `crack` IoU |
+|---|---|---|---|---|
+| reference model | 1 | 53.55 | 37.98 | 17.4 |
+| U-Net + ResNet-34 | 4 | 57.61 ± 0.47 | 38.32 ± 1.18 | 36.84 ± 0.72 |
+| DeepLabv3+ + ResNet-34 | 1 | 58.29 | 40.21 | 33.73 |
+| U-Net + EfficientNet-B4 | 3 | 59.99 ± 0.47 | 41.37 ± 1.33 | 40.66 ± 0.25 |
+| + copy-paste | 3 | 60.33 ± 0.23 | 42.53 ± 0.62 | 41.03 ± 0.05 |
+| **+ copy-paste + clDice (final)** | 3 | **60.70 ± 1.29** | **43.03 ± 2.51** | **42.51 ± 0.42** |
 
-DeepLabv3+ and U-Net differ by less than run-to-run noise.
+The final model is `configs/benchmark_el_effnet_b4_cp_cldice.yaml`.
+Copy-paste raises precision by 6 points and makes `rings`, `splice` and
+`star` non-zero on every run. clDice raises `crack` IoU by 1.5. The final
+model's wide spread comes from `rings`, which has only 2 training images.
 
 ### PVEL-S (binary)
 
@@ -31,7 +37,8 @@ Test split of 360 images, U-Net + ResNet-34:
 | class weights, threshold 0.90 chosen on val (1 run) | 92.01 |
 | reference model (1 run, 160 × 160, no separate test split) | 93.89 |
 
-Full results and analysis are in [EXPERIMENTS.md](EXPERIMENTS.md).
+Every result is listed in [RESULTS.md](RESULTS.md); the full analysis is in
+[EXPERIMENTS.md](EXPERIMENTS.md).
 
 ## Setup
 
@@ -158,12 +165,13 @@ Each run writes to `runs/<name>_<split>/`:
 | `resize` | none | resize whole images to this size first; none keeps full resolution |
 | `arch` | `unet` | any `segmentation_models_pytorch` architecture, e.g. `deeplabv3plus` |
 | `encoder` | `resnet34` | encoder network, ImageNet-pretrained |
-| `decoder_attention` | none | `scse` adds attention to each U-Net decoder block |
 | `class_weights` | true | median-frequency weights in the cross-entropy; false weights all classes equally |
 | `alpha` | 0.5 | loss = `alpha` × cross-entropy + (1 − `alpha`) × Dice |
 | `cldice_classes` | `[]` | thin classes also scored by clDice, e.g. `[14]` for crack; empty is off |
 | `cldice_weight` | 0 | how much clDice counts; 0 is off |
 | `cldice_add` | false | true adds clDice on top of Dice; false splits the Dice share with it |
+| `copy_paste` | 0 | chance per training tile of pasting one defect region; 0 is off |
+| `copy_paste_classes` | `[]` | classes whose regions are pasted, e.g. `[12, 16, 28]` for rings, splice, star |
 | `defect_frac` | 0.5 | share of each batch taken from tiles that contain a defect |
 | `threshold` | 0.5 | defect cut-off for 2-class runs; choose it on val, never on test |
 | `train_seed` | none | seeds weights, sampling and augmentation; same seed repeats a run exactly |
@@ -223,12 +231,13 @@ because background fills most of every image.
 configs/                 one YAML file per experiment (see Training)
 src/pv_anomaly/
 ├── config.py            settings and their defaults
-├── data.py              finding images, tiling, splitting, the Dataset
-├── losses.py            cross-entropy + Dice, class weights
+├── data.py              finding images, tiling, splitting, copy-paste, the Dataset
+├── losses.py            cross-entropy + Dice, clDice, class weights
 ├── metrics.py           IoU, F1, AUPRC, defect-size breakdown
 ├── train.py             training loop, test scoring, command line
 └── inference.py         run a trained model on images
-scripts/rescore.py       score old runs again with the current metrics
-tests/                   data, model, seed and rescore checks
+scripts/catalog.py       one table of every finished run
+scripts/summary.py       short summary of runs, read from the Kaggle archives
+tests/                   data, loss, model and seed checks
 kaggle/                  result archives from Kaggle GPU runs
 ```
