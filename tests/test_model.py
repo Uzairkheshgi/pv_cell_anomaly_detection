@@ -3,8 +3,9 @@ import pytest
 import torch
 
 from pv_anomaly.config import Config
-from pv_anomaly.losses import CEDiceLoss, median_frequency_weights
+from pv_anomaly.losses import CEDiceLoss, StructureLoss, median_frequency_weights
 from pv_anomaly.metrics import evaluate, json_safe, report, size_recall
+from pv_anomaly.model import build_model
 
 # --- config ---------------------------------------------------------------
 
@@ -75,6 +76,20 @@ def test_loss_backprops():
 def test_loss_rejects_bad_arguments(kwargs):
     with pytest.raises(ValueError):
         CEDiceLoss(2, **kwargs)
+
+
+# --- model ----------------------------------------------------------------
+
+
+def test_structure_head_is_trained_and_left_out_of_eval_output():
+    model = build_model("unet", "resnet18", None, 5, structure=True)
+    target = torch.randint(0, 5, (2, 64, 64))
+    loss_fn = StructureLoss(CEDiceLoss(5), defect_classes=(3, 4), weight=0.5)
+    output = model(torch.randn(2, 3, 64, 64))
+    loss_fn(output, target).backward()
+    assert all(p.grad is not None for p in model.structure_head.parameters())
+    model.eval()
+    assert model(torch.randn(1, 3, 64, 64)).shape == (1, 5, 64, 64)
 
 
 # --- metrics --------------------------------------------------------------

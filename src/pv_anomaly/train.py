@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import segmentation_models_pytorch as smp
 import torch
 from torch.utils.data import DataLoader, WeightedRandomSampler
 from tqdm import tqdm
@@ -25,8 +24,9 @@ from pv_anomaly.data import (
     stitch,
     tile_positions,
 )
-from pv_anomaly.losses import CEDiceLoss, median_frequency_weights
+from pv_anomaly.losses import CEDiceLoss, StructureLoss, median_frequency_weights
 from pv_anomaly.metrics import evaluate, json_safe, report
+from pv_anomaly.model import build_model
 
 
 def resolve_device(name: str) -> torch.device:
@@ -287,12 +287,12 @@ def train(cfg: Config) -> dict:
     else:
         print(f"[data] class weights {[round(w, 2) for w in weights.tolist()]}")
 
-    model = smp.create_model(
+    model = build_model(
         cfg.arch,
-        encoder_name=cfg.encoder,
-        encoder_weights=cfg.encoder_weights,
-        in_channels=3,
-        classes=cfg.num_classes,
+        cfg.encoder,
+        cfg.encoder_weights,
+        cfg.num_classes,
+        cfg.structure_weight > 0,
     ).to(device)
     loss_fn = CEDiceLoss(
         cfg.num_classes,
@@ -303,6 +303,10 @@ def train(cfg: Config) -> dict:
         cfg.cldice_iters,
         cfg.cldice_add,
     ).to(device)
+    if cfg.structure_weight > 0:
+        loss_fn = StructureLoss(
+            loss_fn, cfg.defect_classes, cfg.structure_weight
+        ).to(device)
     if cfg.cldice_weight > 0 and cfg.cldice_classes:
         print(
             f"[loss] clDice on classes {list(cfg.cldice_classes)}, "

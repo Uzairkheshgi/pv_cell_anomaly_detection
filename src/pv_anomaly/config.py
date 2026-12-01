@@ -55,6 +55,9 @@ class Config:
     arch: str = "unet"
     encoder: str = "resnet34"
     encoder_weights: str | None = "imagenet"
+    # Weight of a layout head that predicts the cell structure (busbars,
+    # ribbons, ...) and feeds it to the final head. 0 is off.
+    structure_weight: float = 0.0
     # Defect cut-off for 2-class runs, picked on val. 0.5 is the same as argmax.
     threshold: float = 0.5
 

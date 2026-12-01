@@ -188,3 +188,45 @@ class CEDiceLoss(nn.Module):
             else:
                 overlap = (1 - self.cldice_weight) * dice_loss + self.cldice_weight * cl
         return self.alpha * ce + (1 - self.alpha) * overlap
+
+
+class StructureLoss(nn.Module):
+    """A loss plus cross-entropy on a `StructureUnet`'s layout prediction.
+
+    Defect pixels are left out of the structure term, because the layout under
+    a defect is not labelled. Outside training the model returns logits only,
+    so only the wrapped loss is reported; val loss stays comparable with runs
+    that have no structure head.
+    """
+
+    def __init__(
+        self, loss: nn.Module, defect_classes: tuple[int, ...], weight: float
+    ) -> None:
+        """Set up the loss.
+
+        Args:
+            loss: Loss on the final logits, e.g. `CEDiceLoss`.
+            defect_classes: Classes left out of the structure term.
+            weight: Weight of the structure term.
+        """
+        super().__init__()
+        self.loss, self.weight = loss, weight
+        self.register_buffer("defect_classes", torch.tensor(defect_classes))
+
+    def forward(self, output, target: torch.Tensor) -> torch.Tensor:
+        """Return the loss for one batch.
+
+        Args:
+            output: Logits, or (logits, structure logits) while training.
+            target: True class per pixel, shaped (batch, height, width).
+
+        Returns:
+            A single loss value.
+        """
+        if not isinstance(output, tuple):
+            return self.loss(output, target)
+        logits, structure = output
+        layout = target.masked_fill(torch.isin(target, self.defect_classes), -100)
+        return self.loss(logits, target) + self.weight * F.cross_entropy(
+            structure, layout, ignore_index=-100
+        )

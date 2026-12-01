@@ -135,6 +135,7 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_effnet_b4_copy_paste.yaml` | EfficientNet-B4 with copy-paste of rings, splice and star regions |
 | `benchmark_el_effnet_b4_cp_cldice.yaml` | EfficientNet-B4 + copy-paste + clDice added on crack |
 | `benchmark_el_effnet_b4_lcp_cldice.yaml` | the above, pasting only onto the cell surface |
+| `benchmark_el_effnet_b4_lcp_cldice_structure.yaml` | the above + a structure head that predicts the cell layout first |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
@@ -166,6 +167,7 @@ Each run writes to `runs/<name>_<split>/`:
 | `resize` | none | resize whole images to this size first; none keeps full resolution |
 | `arch` | `unet` | any `segmentation_models_pytorch` architecture, e.g. `deeplabv3plus` |
 | `encoder` | `resnet34` | encoder network, ImageNet-pretrained |
+| `structure_weight` | 0 | weight of a head that predicts the cell layout and feeds it to the final head; 0 is off |
 | `class_weights` | true | median-frequency weights in the cross-entropy; false weights all classes equally |
 | `alpha` | 0.5 | loss = `alpha` × cross-entropy + (1 − `alpha`) × Dice |
 | `cldice_classes` | `[]` | thin classes also scored by clDice, e.g. `[14]` for crack; empty is off |
@@ -234,7 +236,8 @@ configs/                 one YAML file per experiment (see Training)
 src/pv_anomaly/
 ├── config.py            settings and their defaults
 ├── data.py              finding images, tiling, splitting, copy-paste, the Dataset
-├── losses.py            cross-entropy + Dice, clDice, class weights
+├── losses.py            cross-entropy + Dice, clDice, structure loss, class weights
+├── model.py             building the network, the structure head
 ├── metrics.py           IoU, F1, AUPRC, defect-size breakdown
 ├── train.py             training loop, test scoring, command line
 └── inference.py         run a trained model on images
