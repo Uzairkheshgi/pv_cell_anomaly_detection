@@ -67,6 +67,11 @@ class Config:
     cldice_iters: int = 5  # must exceed half the thickest line, in pixels
     # True keeps Dice at full weight and adds cldice_weight * clDice on top.
     cldice_add: bool = False
+    # Boundary tolerance for thin classes: a prediction within `tolerance` px
+    # of the true line is not penalised. Their Dice becomes the tolerant F
+    # score, and cross-entropy skips the band around them. 0 is off.
+    tolerance_classes: tuple[int, ...] = ()
+    tolerance: int = 0
     # Median-frequency weights put background ~400x below the median class,
     # which on a 29-class run leaves no reason to get background right. False
     # weights every class equally.
@@ -111,6 +116,7 @@ class Config:
         cfg.splits = tuple(cfg.splits)
         cfg.defect_classes = tuple(cfg.defect_classes)
         cfg.cldice_classes = tuple(cfg.cldice_classes)
+        cfg.tolerance_classes = tuple(cfg.tolerance_classes)
         cfg.copy_paste_classes = tuple(cfg.copy_paste_classes)
         return cfg
 

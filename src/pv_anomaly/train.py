@@ -302,6 +302,8 @@ def train(cfg: Config) -> dict:
         cfg.cldice_weight,
         cfg.cldice_iters,
         cfg.cldice_add,
+        cfg.tolerance_classes,
+        cfg.tolerance,
     ).to(device)
     if cfg.cldice_weight > 0 and cfg.cldice_classes:
         print(

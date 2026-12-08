@@ -71,6 +71,19 @@ def test_loss_backprops():
     assert logits.grad is not None and torch.isfinite(logits.grad).all()
 
 
+def test_tolerance_forgives_a_one_pixel_offset():
+    target = torch.zeros(1, 16, 16, dtype=torch.long)
+    target[:, :, 8] = 1  # a vertical line
+    logits = torch.full((1, 2, 16, 16), -20.0)
+    logits[:, 0] = 20.0
+    logits[:, 0, :, 9], logits[:, 1, :, 9] = -20.0, 20.0  # predicted 1 px right
+    strict = CEDiceLoss(2, alpha=0)(logits, target)  # Dice only
+    tolerant = CEDiceLoss(2, alpha=0, tolerance_classes=(1,), tolerance=2)(
+        logits, target
+    )
+    assert strict > 0.9 and tolerant < 1e-3
+
+
 @pytest.mark.parametrize("kwargs", [{"alpha": 1.5}, {"weights": torch.ones(3)}])
 def test_loss_rejects_bad_arguments(kwargs):
     with pytest.raises(ValueError):

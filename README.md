@@ -119,6 +119,7 @@ the config file. Everything else is set in YAML, with defaults in
 |---|---|
 | `pvels.yaml` | PVEL-S, with class weights |
 | `pvels_nowt.yaml` | PVEL-S, no class weights |
+| `pvels_effnet_b4_cp_cldice.yaml` | PVEL-S, the final Benchmark EL recipe |
 | `pvels_160.yaml` | PVEL-S resized to 160 × 160 |
 | `benchmark_el.yaml` | **Benchmark EL baseline**: U-Net, 256 px tiles, no class weights |
 | `benchmark_el_weighted.yaml` | baseline + median-frequency class weights |
@@ -135,6 +136,7 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_effnet_b4_copy_paste.yaml` | EfficientNet-B4 with copy-paste of rings, splice and star regions |
 | `benchmark_el_effnet_b4_cp_cldice.yaml` | EfficientNet-B4 + copy-paste + clDice added on crack |
 | `benchmark_el_effnet_b4_lcp_cldice.yaml` | the above, pasting only onto the cell surface |
+| `benchmark_el_effnet_b4_cp_cldice_tol.yaml` | the final model + 2 px boundary tolerance on crack and gridline |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
@@ -171,6 +173,8 @@ Each run writes to `runs/<name>_<split>/`:
 | `cldice_classes` | `[]` | thin classes also scored by clDice, e.g. `[14]` for crack; empty is off |
 | `cldice_weight` | 0 | how much clDice counts; 0 is off |
 | `cldice_add` | false | true adds clDice on top of Dice; false splits the Dice share with it |
+| `tolerance_classes` | `[]` | thin classes whose annotated position is only accurate to a few px, e.g. `[14, 15]` |
+| `tolerance` | 0 | offset in px not penalised for those classes; 0 is off |
 | `copy_paste` | 0 | chance per training tile of pasting one defect region; 0 is off |
 | `copy_paste_classes` | `[]` | classes whose regions are pasted, e.g. `[12, 16, 28]` for rings, splice, star |
 | `copy_paste_onto` | none | class a pasted region must land on (90% of it), e.g. `0` for the cell surface; none pastes anywhere |

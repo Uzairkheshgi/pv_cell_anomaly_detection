@@ -121,6 +121,8 @@ class CEDiceLoss(nn.Module):
         cldice_weight: float = 0.0,
         cldice_iters: int = 5,
         cldice_add: bool = False,
+        tolerance_classes: tuple[int, ...] = (),
+        tolerance: int = 0,
     ):
         """Set up the loss.
 
@@ -136,6 +138,11 @@ class CEDiceLoss(nn.Module):
             cldice_add: If True, Dice keeps its full weight and clDice is added
                 on top, scaled by `cldice_weight`. If False, the two share the
                 overlap term.
+            tolerance_classes: Thin classes whose annotated position is only
+                accurate to a few pixels. Empty turns tolerance off.
+            tolerance: Offset in pixels that is not penalised for those
+                classes. Their Dice becomes the tolerant F score, and
+                cross-entropy skips pixels this close to them. 0 is off.
 
         Raises:
             ValueError: If `alpha` is outside 0 to 1, or `weights` is the wrong
@@ -150,6 +157,7 @@ class CEDiceLoss(nn.Module):
         self.cldice_classes = list(cldice_classes)
         self.cldice_weight, self.cldice_iters = cldice_weight, cldice_iters
         self.cldice_add = cldice_add
+        self.tolerance_classes, self.tolerance = list(tolerance_classes), tolerance
         self.register_buffer("weights", None if weights is None else weights.float())
 
     def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
@@ -168,12 +176,27 @@ class CEDiceLoss(nn.Module):
         dice = (2 * (probs * onehot).sum(dims) + 1e-6) / (
             probs.sum(dims) + onehot.sum(dims) + 1e-6
         )
+        ce_target = target
+        if self.tolerance > 0 and self.tolerance_classes:
+            # Most thin-class errors are 1-2 px offsets from the annotated
+            # line, so an offset that small is scored as a hit.
+            k, d = 2 * self.tolerance + 1, self.tolerance
+            pred = probs[:, self.tolerance_classes]
+            true = onehot[:, self.tolerance_classes]
+            near = F.max_pool2d(true, k, 1, d)
+            covered = F.max_pool2d(pred, k, 1, d)
+            precision = ((pred * near).sum(dims) + 1e-6) / (pred.sum(dims) + 1e-6)
+            recall = ((true * covered).sum(dims) + 1e-6) / (true.sum(dims) + 1e-6)
+            dice = dice.clone()
+            dice[self.tolerance_classes] = 2 * precision * recall / (precision + recall)
+            band = (near.amax(1) > 0) & (true.amax(1) == 0)
+            ce_target = target.masked_fill(band, -100)
 
         # Classes absent from the batch would otherwise score a free 1.0 and
         # quietly weaken the signal on rare-defect batches.
         present = onehot.sum(dims)[1:] > 0
         dice_loss = 1 - dice[1:][present].mean() if present.any() else logits.sum() * 0
-        ce = F.cross_entropy(logits, target, weight=self.weights)
+        ce = F.cross_entropy(logits, ce_target, weight=self.weights)
         overlap = dice_loss
         if self.cldice_weight > 0 and self.cldice_classes:
             # Run the skeleton in float32: under mixed precision the repeated
