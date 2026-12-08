@@ -135,6 +135,7 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_effnet_b4_copy_paste.yaml` | EfficientNet-B4 with copy-paste of rings, splice and star regions |
 | `benchmark_el_effnet_b4_cp_cldice.yaml` | EfficientNet-B4 + copy-paste + clDice added on crack |
 | `benchmark_el_effnet_b4_lcp_cldice.yaml` | the above, pasting only onto the cell surface |
+| `benchmark_el_effnet_b4_cp_cldice_line.yaml` | the final model + 9 px oriented line filters before the head |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
@@ -166,6 +167,7 @@ Each run writes to `runs/<name>_<split>/`:
 | `resize` | none | resize whole images to this size first; none keeps full resolution |
 | `arch` | `unet` | any `segmentation_models_pytorch` architecture, e.g. `deeplabv3plus` |
 | `encoder` | `resnet34` | encoder network, ImageNet-pretrained |
+| `line_length` | 0 | length in px of oriented line filters (0°, 45°, 90°, 135°) in front of the head, for thin defects; 0 is off |
 | `class_weights` | true | median-frequency weights in the cross-entropy; false weights all classes equally |
 | `alpha` | 0.5 | loss = `alpha` × cross-entropy + (1 − `alpha`) × Dice |
 | `cldice_classes` | `[]` | thin classes also scored by clDice, e.g. `[14]` for crack; empty is off |
@@ -235,6 +237,7 @@ src/pv_anomaly/
 ├── config.py            settings and their defaults
 ├── data.py              finding images, tiling, splitting, copy-paste, the Dataset
 ├── losses.py            cross-entropy + Dice, clDice, class weights
+├── model.py             network builder, oriented line filters
 ├── metrics.py           IoU, F1, AUPRC, defect-size breakdown
 ├── train.py             training loop, test scoring, command line
 └── inference.py         run a trained model on images
