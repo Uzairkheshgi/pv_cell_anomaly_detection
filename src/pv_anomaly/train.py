@@ -288,7 +288,12 @@ def train(cfg: Config) -> dict:
         print(f"[data] class weights {[round(w, 2) for w in weights.tolist()]}")
 
     model = build_model(
-        cfg.arch, cfg.encoder, cfg.encoder_weights, cfg.num_classes, cfg.line_length
+        cfg.arch,
+        cfg.encoder,
+        cfg.encoder_weights,
+        cfg.num_classes,
+        cfg.line_length,
+        cfg.line_square,
     ).to(device)
     loss_fn = CEDiceLoss(
         cfg.num_classes,

@@ -193,6 +193,11 @@ def test_line_block_starts_as_identity_and_learns():
     assert block.fuse.weight.grad.abs().sum() > 0
 
 
+def test_line_block_square_control_uses_full_kernels():
+    assert LineBlock(4, 9).lines.sum() == 4 * 9
+    assert LineBlock(4, 9, square=True).lines.sum() == 4 * 81
+
+
 def test_line_block_sits_in_front_of_the_head():
     model = build_model("unet", "resnet18", None, 3, line_length=9)
     assert isinstance(model.segmentation_head[0], LineBlock)

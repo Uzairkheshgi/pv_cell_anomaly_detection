@@ -13,19 +13,30 @@ The reference model is a hybrid CNN–Transformer
 ([*Scientific Reports*, 2026](https://doi.org/10.1038/s41598-026-57859-7));
 its values are its per-class F1 converted to IoU.
 
-| | runs | mean IoU, 23 classes | defect mean IoU, 12 classes | `crack` IoU |
-|---|---|---|---|---|
-| reference model | 1 | 53.55 | 37.98 | 17.4 |
-| U-Net + ResNet-34 | 4 | 57.61 ± 0.47 | 38.32 ± 1.18 | 36.84 ± 0.72 |
-| DeepLabv3+ + ResNet-34 | 1 | 58.29 | 40.21 | 33.73 |
-| U-Net + EfficientNet-B4 | 3 | 59.99 ± 0.47 | 41.37 ± 1.33 | 40.66 ± 0.25 |
-| + copy-paste | 3 | 60.33 ± 0.23 | 42.53 ± 0.62 | 41.03 ± 0.05 |
-| **+ copy-paste + clDice (final)** | 3 | **60.70 ± 1.29** | **43.03 ± 2.51** | **42.51 ± 0.42** |
+| | runs | mean IoU, 23 classes | defect mean IoU, 12 classes | precision | recall | F1 | `crack` IoU |
+|---|---|---|---|---|---|---|---|
+| reference model | 1 | 53.55 | 37.98 | – | – | – | 17.4 |
+| U-Net + ResNet-34 | 4 | 57.61 ± 0.47 | 38.32 ± 1.18 | 65.47 ± 0.60 | 72.64 ± 0.36 | 68.37 ± 0.31 | 36.84 ± 0.72 |
+| DeepLabv3+ + ResNet-34 | 1 | 58.29 | 40.21 | 66.56 | 75.25 | 69.71 | 33.73 |
+| U-Net + EfficientNet-B4 | 3 | 59.99 ± 0.47 | 41.37 ± 1.33 | 67.99 ± 0.86 | 74.60 ± 0.86 | 70.65 ± 0.82 | 40.66 ± 0.25 |
+| + copy-paste | 3 | 60.33 ± 0.23 | 42.53 ± 0.62 | 74.01 ± 0.32 | 74.95 ± 0.20 | 71.82 ± 0.22 | 41.03 ± 0.05 |
+| + copy-paste + clDice (final) | 3 | 60.70 ± 1.29 | 43.03 ± 2.51 | 73.11 ± 0.42 | 76.75 ± 1.49 | 72.31 ± 1.60 | 42.51 ± 0.42 |
+| **+ oriented line filters** | 3 | **62.64 ± 0.62** | **46.22 ± 0.80** | **74.56 ± 0.28** | **77.63 ± 0.63** | **74.50 ± 0.54** | **42.93 ± 0.30** |
+
+Precision, recall and F1 are macro averages over the same 23 classes. The
+reference model's paper gives no macro precision, recall or F1 for these
+classes, so those cells are empty.
 
 The final model is `configs/benchmark_el_effnet_b4_cp_cldice.yaml`.
 Copy-paste raises precision by 6 points and makes `rings`, `splice` and
 `star` non-zero on every run. clDice raises `crack` IoU by 1.5. The final
 model's wide spread comes from `rings`, which has only 2 training images.
+Oriented line filters in front of the head
+(`configs/benchmark_el_effnet_b4_cp_cldice_line.yaml`, 6,224 extra
+parameters) raise mIoU by 1.9 and defect mIoU by 3.2 over the final model,
+on all three seeds, and halve the spread. Most of the gain is on `rings`,
+`text` and `star`; `crack` and `gridline` rise by only 0.3–0.4. A control
+with square kernels instead of lines is still to run.
 
 ### PVEL-S (binary)
 
@@ -136,6 +147,7 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_effnet_b4_cp_cldice.yaml` | EfficientNet-B4 + copy-paste + clDice added on crack |
 | `benchmark_el_effnet_b4_lcp_cldice.yaml` | the above, pasting only onto the cell surface |
 | `benchmark_el_effnet_b4_cp_cldice_line.yaml` | the final model + 9 px oriented line filters before the head |
+| `benchmark_el_effnet_b4_cp_cldice_square.yaml` | as above, with 9 × 9 square kernels instead of lines (control) |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
@@ -168,6 +180,7 @@ Each run writes to `runs/<name>_<split>/`:
 | `arch` | `unet` | any `segmentation_models_pytorch` architecture, e.g. `deeplabv3plus` |
 | `encoder` | `resnet34` | encoder network, ImageNet-pretrained |
 | `line_length` | 0 | length in px of oriented line filters (0°, 45°, 90°, 135°) in front of the head, for thin defects; 0 is off |
+| `line_square` | false | true swaps the lines for full square kernels of the same size (a control) |
 | `class_weights` | true | median-frequency weights in the cross-entropy; false weights all classes equally |
 | `alpha` | 0.5 | loss = `alpha` × cross-entropy + (1 − `alpha`) × Dice |
 | `cldice_classes` | `[]` | thin classes also scored by clDice, e.g. `[14]` for crack; empty is off |

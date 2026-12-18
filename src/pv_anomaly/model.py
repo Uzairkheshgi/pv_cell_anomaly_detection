@@ -18,18 +18,22 @@ class LineBlock(nn.Module):
     pretrained network unchanged until training moves it.
     """
 
-    def __init__(self, channels: int, length: int) -> None:
+    def __init__(self, channels: int, length: int, square: bool = False) -> None:
         """Build the block.
 
         Args:
             channels: Feature channels in and out.
             length: Line length in pixels; odd.
+            square: Use full length × length kernels instead of lines. A
+                control: same block and parameters, but no line shape.
         """
         super().__init__()
         eye = torch.eye(length)
         row = torch.zeros(length, length)
         row[length // 2] = 1
         lines = torch.stack([row, eye, row.T, eye.flip(1)])  # 0°, 45°, 90°, 135°
+        if square:
+            lines = torch.ones_like(lines)
         self.register_buffer("lines", lines[:, None, None])
         self.weight = nn.Parameter(torch.randn(4, channels, 1, length, length) / length)
         self.fuse = nn.Conv2d(4 * channels, channels, 1)
@@ -52,6 +56,7 @@ def build_model(
     encoder_weights: str | None,
     classes: int,
     line_length: int = 0,
+    line_square: bool = False,
 ) -> nn.Module:
     """Build the segmentation network.
 
@@ -62,6 +67,7 @@ def build_model(
         classes: Number of output classes.
         line_length: Length of the oriented line filters put in front of the
             segmentation head, at full resolution. 0 leaves them out.
+        line_square: Use square kernels instead of lines (a control).
 
     Returns:
         The network.
@@ -75,5 +81,5 @@ def build_model(
     )
     if line_length:
         head = model.segmentation_head
-        head.insert(0, LineBlock(head[0].in_channels, line_length))
+        head.insert(0, LineBlock(head[0].in_channels, line_length, line_square))
     return model

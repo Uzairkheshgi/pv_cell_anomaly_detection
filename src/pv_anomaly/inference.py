@@ -27,7 +27,12 @@ def load_model(checkpoint: Path, device) -> tuple[torch.nn.Module, dict]:
     state = torch.load(checkpoint, map_location=device, weights_only=False)
     cfg = state["config"]
     model = build_model(
-        cfg["arch"], cfg["encoder"], None, cfg["num_classes"], cfg.get("line_length", 0)
+        cfg["arch"],
+        cfg["encoder"],
+        None,
+        cfg["num_classes"],
+        cfg.get("line_length", 0),
+        cfg.get("line_square", False),
     )
     # Weight decay leaves ~24M weights as denormal floats. Harmless on a GPU,
     # but on a CPU they make one tile take ~40s instead of ~0.3s, so zero them.
