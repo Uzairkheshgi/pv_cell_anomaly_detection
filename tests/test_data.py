@@ -234,3 +234,15 @@ def test_copy_paste_copies_region_pixels_and_label(cfg, dataset):
     assert not mask.any()  # the input tile is not changed in place
     assert not Tiles(index_dataset(dataset), cfg, train=False).regions
 
+
+def test_copy_paste_onto_keeps_region_on_the_given_class(cfg, dataset):
+    cfg.copy_paste, cfg.copy_paste_classes, cfg.copy_paste_onto = 1.0, (1,), 0
+    ds = Tiles(index_dataset(dataset, ("train",)), cfg, train=True)
+    image = np.zeros((128, 128, 3), np.uint8)
+    mask = np.full((128, 128), 2, np.uint8)
+    mask[:64] = 0  # only the top half is class 0
+    _, pasted_mask = ds.paste(image, mask)
+    assert (pasted_mask[64:] == 2).all()
+    mask[:] = 2  # no class 0 left: nothing is pasted
+    assert ds.paste(image, mask)[1] is mask
+
