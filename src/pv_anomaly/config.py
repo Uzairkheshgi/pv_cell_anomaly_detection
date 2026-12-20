@@ -92,6 +92,17 @@ class Config:
     # pastes anywhere.
     copy_paste_onto: int | None = None
 
+    # Extra training data with different labels, made by
+    # scripts/prepare_aux_el.py. Not used for val or test. None is off.
+    aux_root: Path | None = None
+    aux_splits: tuple[str, ...] = ()  # folders in aux_root, used equally
+    # The classes each mask value can mean, in order from 0. Empty or
+    # unlisted values are skipped.
+    aux_labels: tuple[tuple[int, ...], ...] = ()
+    aux_batch: int = 4  # extra tiles per training step
+    aux_weight: float = 0.5
+    aux_tolerance: int = 0  # px the extra outlines may be off
+
     @classmethod
     def load(cls, path: str | Path) -> Config:
         """Read a YAML file, filling in any setting it leaves out.
@@ -116,6 +127,9 @@ class Config:
         cfg.defect_classes = tuple(cfg.defect_classes)
         cfg.cldice_classes = tuple(cfg.cldice_classes)
         cfg.copy_paste_classes = tuple(cfg.copy_paste_classes)
+        cfg.aux_root = Path(cfg.aux_root) if cfg.aux_root else None
+        cfg.aux_splits = tuple(cfg.aux_splits)
+        cfg.aux_labels = tuple(tuple(classes) for classes in cfg.aux_labels)
         return cfg
 
     def as_dict(self) -> dict:

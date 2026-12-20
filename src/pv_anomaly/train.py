@@ -8,6 +8,8 @@ import math
 import random
 import sys
 import time
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +26,7 @@ from pv_anomaly.data import (
     stitch,
     tile_positions,
 )
-from pv_anomaly.losses import CEDiceLoss, median_frequency_weights
+from pv_anomaly.losses import CEDiceLoss, label_set_loss, median_frequency_weights
 from pv_anomaly.metrics import evaluate, json_safe, report
 from pv_anomaly.model import build_model
 
@@ -125,7 +127,47 @@ def defect_sampler(
     )
 
 
-def run_epoch(model, loader, loss_fn, optimizer, device, scaler, desc: str) -> float:
+def aux_tiles(cfg: Config) -> tuple[Tiles, WeightedRandomSampler]:
+    """Load the extra training data, using each dataset equally often.
+
+    Args:
+        cfg: Run configuration.
+
+    Returns:
+        The tiles, and their sampler.
+    """
+    records = index_dataset(
+        cfg.aux_root, cfg.aux_splits, "images", "masks", "*.png", ""
+    )
+    tiles = Tiles(records, replace(cfg, copy_paste=0.0), train=True)
+    splits = np.array([records[i].split for i, _, _ in tiles.tiles])
+    weights = np.zeros(len(tiles))
+    for split in cfg.aux_splits:
+        weights[splits == split] = 1 / (splits == split).sum()
+    return tiles, WeightedRandomSampler(torch.from_numpy(weights), len(tiles))
+
+
+@contextmanager
+def frozen_norm_stats(model):
+    """Stop the extra data from changing the batch-norm averages.
+
+    The model uses these averages at test time, so they should come only from
+    our own images.
+    """
+    norms = [m for m in model.modules() if isinstance(m, torch.nn.BatchNorm2d)]
+    momenta = [m.momentum for m in norms]
+    for m in norms:
+        m.momentum = 0.0
+    try:
+        yield
+    finally:
+        for m, momentum in zip(norms, momenta):
+            m.momentum = momentum
+
+
+def run_epoch(
+    model, loader, loss_fn, optimizer, device, scaler, desc: str, aux_loss=None
+) -> float:
     """Run one pass over a loader, training if an optimizer is given.
 
     Args:
@@ -136,6 +178,8 @@ def run_epoch(model, loader, loss_fn, optimizer, device, scaler, desc: str) -> f
         device: Where to run.
         scaler: Mixed-precision scaler, or None for full precision.
         desc: Label for the progress bar.
+        aux_loss: Function that returns the loss on the extra data, or None.
+            Not counted in the returned mean.
 
     Returns:
         Mean loss per tile.
@@ -153,14 +197,16 @@ def run_epoch(model, loader, loss_fn, optimizer, device, scaler, desc: str) -> f
             if scaler is not None:
                 with torch.autocast(device.type, dtype=torch.float16):
                     loss = loss_fn(model(images), masks)
+                    extra = aux_loss() if aux_loss else 0
                 if training:
-                    scaler.scale(loss).backward()
+                    scaler.scale(loss + extra).backward()
                     scaler.step(optimizer)
                     scaler.update()
             else:
                 loss = loss_fn(model(images), masks)
+                extra = aux_loss() if aux_loss else 0
                 if training:
-                    loss.backward()
+                    (loss + extra).backward()
                     optimizer.step()
             total_loss += loss.item() * len(images)
             tiles_seen += len(images)
@@ -318,11 +364,11 @@ def train(cfg: Config) -> dict:
     )
     scaler = torch.amp.GradScaler("cuda") if device.type == "cuda" else None
 
-    def loader(dataset, **kwargs):
+    def loader(dataset, batch_size=cfg.batch_size, **kwargs):
         """Build a DataLoader with this run's shared settings."""
         return DataLoader(
             dataset,
-            batch_size=cfg.batch_size,
+            batch_size=batch_size,
             num_workers=cfg.num_workers,
             pin_memory=device.type == "cuda",
             worker_init_fn=seed_worker,
@@ -342,6 +388,33 @@ def train(cfg: Config) -> dict:
     )
     val_loader = loader(sets["val"], shuffle=False)
 
+    aux_loss = None
+    if cfg.aux_root:
+        aux_set, aux_sampler = aux_tiles(cfg)
+        aux_sampler.generator = generator
+        if cfg.train_seed is not None:
+            aux_set.transform.set_random_seed(cfg.train_seed)
+        aux_loader = loader(
+            aux_set, cfg.aux_batch, sampler=aux_sampler, drop_last=True
+        )
+        print(f"[aux] {len(aux_set.records)} images from {list(cfg.aux_splits)}")
+
+        def endless():
+            """Keep giving extra batches, starting again when they run out."""
+            while True:
+                yield from aux_loader
+
+        batches = endless()
+
+        def aux_loss():
+            """Get the loss on the next extra batch."""
+            images, masks = (t.to(device) for t in next(batches))
+            with frozen_norm_stats(model):
+                logits = model(images)
+            return cfg.aux_weight * label_set_loss(
+                logits, masks, cfg.aux_labels, cfg.aux_tolerance
+            )
+
     best_loss, best_epoch = float("inf"), 0
     checkpoint, last = cfg.run_dir / "best.pt", cfg.run_dir / "last.pt"
     history = []
@@ -360,7 +433,14 @@ def train(cfg: Config) -> dict:
     for epoch in range(start_epoch, cfg.epochs + 1):
         started = time.time()
         train_loss = run_epoch(
-            model, train_loader, loss_fn, optimizer, device, scaler, f"epoch {epoch}"
+            model,
+            train_loader,
+            loss_fn,
+            optimizer,
+            device,
+            scaler,
+            f"epoch {epoch}",
+            aux_loss,
         )
         val_loss = run_epoch(model, val_loader, loss_fn, None, device, scaler, "val")
         scheduler.step(val_loss)

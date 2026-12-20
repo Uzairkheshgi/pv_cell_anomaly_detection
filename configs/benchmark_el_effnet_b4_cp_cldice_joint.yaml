@@ -1,0 +1,45 @@
+# The final model, also trained on UCF-EL and PVEL-S. Their labels are coarser
+# than our 29 classes, so each one stands for a set of classes.
+name: benchmark_el_effnet_b4_cp_cldice_joint
+root: data/benchmark_el
+splits: [train, val, test]
+image_dir: images
+mask_dir: masks
+image_glob: "*.png"
+mask_suffix: ""
+
+# 29 classes: 13 features + 16 defects
+num_classes: 29
+defect_classes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 25, 26, 27, 28]
+
+split_mode: predefined  # dataset ships its own val/test split
+tile: 256  # 9 tiles per 512 image
+stride: 128
+
+epochs: 120
+batch_size: 8
+encoder: efficientnet-b4  # ImageNet-pretrained
+class_weights: false  # weighting costs ~18 mIoU here
+patience: 20  # val set is small, so loss is noisy
+
+copy_paste: 0.5
+copy_paste_classes: [12, 16, 28]  # rings, splice, star
+
+cldice_classes: [14]  # crack
+cldice_weight: 0.2
+cldice_add: true  # Dice kept at full weight
+
+# Extra training data, packed by scripts/prepare_aux_el.py
+aux_root: data/aux_el
+aux_splits: [ucf_el, pvels]
+aux_batch: 4
+aux_weight: 0.5  # same share as cross-entropy on our own data
+aux_tolerance: 2  # their outlines are looser than ours
+aux_labels:
+  - [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 16, 19, 20, 21, 22, 23, 24, 25, 27]  # UCF-EL background: all but the defects it labels
+  - [10, 11, 14, 17, 28]  # UCF-EL crack: its outlines include dead areas
+  - [15]  # UCF-EL contact
+  - []  # UCF-EL interconnect: no clear match, ignored
+  - [4, 18, 26]  # UCF-EL corrosion: outlines run over the ribbons
+  - [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]  # PVEL-S background: all but the defects it labels
+  - [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 25, 26, 27, 28]  # PVEL-S defect: any defect

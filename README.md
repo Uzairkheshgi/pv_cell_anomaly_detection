@@ -116,6 +116,19 @@ benchmark_el/{train,val,test}/images/ARTS_00001_r4_c2.png   image
 benchmark_el/{train,val,test}/masks/ARTS_00001_r4_c2.png    class index per pixel
 ```
 
+### Extra training data (UCF-EL and PVEL-S)
+
+The `joint` and `mixed` configs also train on the training splits of
+[UCF-EL](https://github.com/ucf-photovoltaics/UCF-EL-Defect) (9,562 images)
+and PVEL-S (840 images). Their test images are never read. Pack both into
+`data/aux_el` with:
+
+```bash
+uv run python scripts/prepare_aux_el.py
+```
+
+UCF-EL ships without a licence, so do not redistribute the packed copy.
+
 ## Training
 
 ```bash
@@ -148,6 +161,8 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_effnet_b4_lcp_cldice.yaml` | the above, pasting only onto the cell surface |
 | `benchmark_el_effnet_b4_cp_cldice_line.yaml` | the final model + 9 px oriented line filters before the head |
 | `benchmark_el_effnet_b4_cp_cldice_square.yaml` | as above, with 9 × 9 square kernels instead of lines (control) |
+| `benchmark_el_effnet_b4_cp_cldice_joint.yaml` | the final model, also trained on UCF-EL and PVEL-S through label sets |
+| `benchmark_el_effnet_b4_cp_cldice_mixed.yaml` | the same extra data simply mixed in, one class per label (control) |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
@@ -189,6 +204,10 @@ Each run writes to `runs/<name>_<split>/`:
 | `copy_paste` | 0 | chance per training tile of pasting one defect region; 0 is off |
 | `copy_paste_classes` | `[]` | classes whose regions are pasted, e.g. `[12, 16, 28]` for rings, splice, star |
 | `copy_paste_onto` | none | class a pasted region must land on (90% of it), e.g. `0` for the cell surface; none pastes anywhere |
+| `aux_root` | none | extra training data with other labels, packed by `scripts/prepare_aux_el.py`; none is off |
+| `aux_labels` | `[]` | for each mask value in the extra data, the classes it may stand for; empty is ignored |
+| `aux_batch` / `aux_weight` | 4 / 0.5 | extra tiles per training step, and how much their loss counts |
+| `aux_tolerance` | 0 | px of slack allowed in the extra data's outlines |
 | `defect_frac` | 0.5 | share of each batch taken from tiles that contain a defect |
 | `threshold` | 0.5 | defect cut-off for 2-class runs; choose it on val, never on test |
 | `train_seed` | none | seeds weights, sampling and augmentation; same seed repeats a run exactly |
@@ -255,6 +274,7 @@ src/pv_anomaly/
 ├── train.py             training loop, test scoring, command line
 └── inference.py         run a trained model on images
 scripts/catalog.py       one table of every finished run
+scripts/prepare_aux_el.py  packs UCF-EL and PVEL-S as extra training data
 scripts/summary.py       short summary of runs, read from the Kaggle archives
 tests/                   data, loss, model and seed checks
 kaggle/                  result archives from Kaggle GPU runs

@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from pv_anomaly.config import Config
-from pv_anomaly.losses import CEDiceLoss, median_frequency_weights
+from pv_anomaly.losses import CEDiceLoss, label_set_loss, median_frequency_weights
 from pv_anomaly.metrics import evaluate, json_safe, report, size_recall
 from pv_anomaly.model import LineBlock, build_model
 
@@ -76,6 +76,39 @@ def test_loss_backprops():
 def test_loss_rejects_bad_arguments(kwargs):
     with pytest.raises(ValueError):
         CEDiceLoss(2, **kwargs)
+
+
+def test_label_set_loss_accepts_any_class_in_the_set():
+    target = torch.ones(1, 8, 8, dtype=torch.long)
+    for cls, right in [(1, True), (2, True), (0, False)]:
+        logits = torch.zeros(1, 3, 8, 8)
+        logits[:, cls] = 20
+        loss = label_set_loss(logits, target, ((0,), (1, 2)))
+        assert (loss < 1e-3) == right
+
+
+def test_label_set_loss_ignores_unmapped_labels():
+    logits = torch.randn(1, 3, 8, 8, requires_grad=True)
+    target = torch.full((1, 8, 8), 255)
+    target[:, :4] = 1
+    loss = label_set_loss(logits, target, ((0,), ()))
+    loss.backward()
+    assert loss == 0 and logits.grad.abs().sum() == 0
+
+
+def test_label_set_tolerance_forgives_an_offset_but_not_a_miss():
+    labels = ((0,), (1,))
+    target = torch.zeros(1, 32, 32, dtype=torch.long)
+    target[:, 16] = 1
+
+    def loss(row, tolerance):
+        logits = torch.zeros(1, 2, 32, 32)
+        logits[:, 0] = 20
+        logits[:, :, row] = torch.tensor([0.0, 20.0])[:, None]
+        return label_set_loss(logits, target, labels, tolerance)
+
+    assert loss(18, 0) > 1 and loss(18, 2) < 1e-3
+    assert loss(25, 2) > 1
 
 
 # --- metrics --------------------------------------------------------------

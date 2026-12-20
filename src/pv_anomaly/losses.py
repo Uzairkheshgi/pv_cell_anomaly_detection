@@ -105,6 +105,52 @@ def cldice_loss(
     return 1 - cl.mean()
 
 
+def label_set_loss(
+    logits: torch.Tensor,
+    target: torch.Tensor,
+    labels: tuple[tuple[int, ...], ...],
+    tolerance: int = 0,
+) -> torch.Tensor:
+    """Loss for extra data whose labels are broader than our classes.
+
+    One label can mean several of our classes, and predicting any of them is
+    correct. This is the marginal loss of Shi et al. (arXiv 2007.03868).
+
+    `tolerance` forgives small outline differences: a defect may be predicted
+    a few pixels away, and background right next to a defect is skipped.
+
+    Args:
+        logits: Raw model output, shaped (batch, classes, height, width).
+        target: Label per pixel, shaped (batch, height, width).
+        labels: The classes each label can mean. Labels with no classes, or
+            not listed, are skipped. A label that includes class 0 is
+            background.
+        tolerance: How many pixels off an outline may be.
+
+    Returns:
+        The mean loss, or 0 if every pixel was skipped.
+    """
+    # Small probabilities need float32; float16 is not precise enough.
+    log_probs = logits.float().log_softmax(1)
+    k = 2 * tolerance + 1
+    valid = torch.zeros_like(target, dtype=torch.bool)
+    defect = torch.zeros_like(valid)
+    loss = log_probs[:, 0] * 0  # 0, but backward() still works
+    for label, classes in enumerate(labels):
+        here = target == label
+        if not classes or not here.any():
+            continue
+        score = log_probs[:, list(classes)].logsumexp(1)
+        if 0 not in classes:
+            defect |= here
+            score = F.max_pool2d(score[:, None], k, 1, tolerance)[:, 0]
+        loss = torch.where(here, -score, loss)
+        valid |= here
+    near = F.max_pool2d(defect[:, None].float(), k, 1, tolerance)[:, 0] > 0
+    valid &= defect | ~near
+    return (loss * valid).sum() / valid.sum().clamp(min=1)
+
+
 class CEDiceLoss(nn.Module):
     """Weighted cross-entropy and Dice, mixed by `alpha`.
 
