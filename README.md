@@ -163,6 +163,8 @@ the config file. Everything else is set in YAML, with defaults in
 | `benchmark_el_effnet_b4_cp_cldice_square.yaml` | as above, with 9 × 9 square kernels instead of lines (control) |
 | `benchmark_el_effnet_b4_cp_cldice_joint.yaml` | the final model, also trained on UCF-EL and PVEL-S through label sets |
 | `benchmark_el_effnet_b4_cp_cldice_mixed.yaml` | the same extra data simply mixed in, one class per label (control) |
+| `benchmark_el_segformer_b2_cp_cldice.yaml` | baseline: SegFormer-B2, trained like the final model |
+| `benchmark_el_unetpp_effnet_b4_cp_cldice.yaml` | baseline: UNet++ with EfficientNet-B4, trained like the final model |
 | `benchmark_el_dlv3p.yaml` | baseline with DeepLabv3+ instead of U-Net |
 | `benchmark_el_dlv3p_weighted.yaml` | DeepLabv3+ with median-frequency weights |
 | `benchmark_el_cldice.yaml` | baseline + clDice on crack and gridline, mixed 50/50 with Dice |
