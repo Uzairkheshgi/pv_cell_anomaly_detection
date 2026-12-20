@@ -58,6 +58,7 @@ class Config:
     # Length of oriented line filters (0°, 45°, 90°, 135°) in front of the
     # segmentation head, for thin defects. 0 is off.
     line_length: int = 0
+    line_square: bool = False  # square kernels instead of lines; a control
     # Defect cut-off for 2-class runs, picked on val. 0.5 is the same as argmax.
     threshold: float = 0.5
 
